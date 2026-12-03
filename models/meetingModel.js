@@ -69,33 +69,36 @@ export const updateMeeting = async ({
     sertifikat_format_nomor
 }) => {
     try {
-        // Pastikan kolom-kolom pendukung tersedia di database
-        await pool.query(`
-            ALTER TABLE meetings ADD COLUMN IF NOT EXISTS absensi TEXT;
-            ALTER TABLE meetings ADD COLUMN IF NOT EXISTS thumbnail TEXT;
-            ALTER TABLE meetings ADD COLUMN IF NOT EXISTS video_url TEXT;
-            ALTER TABLE meetings ADD COLUMN IF NOT EXISTS notulen_pdf TEXT;
-            ALTER TABLE meetings ADD COLUMN IF NOT EXISTS notulen TEXT;
-            ALTER TABLE meetings ADD COLUMN IF NOT EXISTS bahan_rapat TEXT;
-            ALTER TABLE meetings ADD COLUMN IF NOT EXISTS zoom_link TEXT;
-            ALTER TABLE meetings ADD COLUMN IF NOT EXISTS zoom_meeting_id VARCHAR(100);
-            ALTER TABLE meetings ADD COLUMN IF NOT EXISTS zoom_passcode VARCHAR(100);
-            ALTER TABLE meetings ADD COLUMN IF NOT EXISTS zoom_request_id INT;
-            ALTER TABLE meetings ADD COLUMN IF NOT EXISTS tipe_meeting VARCHAR(50);
-            ALTER TABLE meetings ADD COLUMN IF NOT EXISTS sertifikat_bg TEXT;
-            ALTER TABLE meetings ADD COLUMN IF NOT EXISTS sertifikat_signer VARCHAR(150);
-            ALTER TABLE meetings ADD COLUMN IF NOT EXISTS sertifikat_signer_role VARCHAR(150);
-            ALTER TABLE meetings ADD COLUMN IF NOT EXISTS sertifikat_penyelenggara VARCHAR(255);
-            ALTER TABLE meetings ADD COLUMN IF NOT EXISTS sertifikat_enable_ttd BOOLEAN DEFAULT TRUE;
-            ALTER TABLE meetings ADD COLUMN IF NOT EXISTS sertifikat_layout_mode VARCHAR(50) DEFAULT 'full';
-            ALTER TABLE meetings ADD COLUMN IF NOT EXISTS sertifikat_format_nomor VARCHAR(255);
-            ALTER TABLE zoom_requests ADD COLUMN IF NOT EXISTS sertifikat_format_nomor VARCHAR(255);
-            ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS bahan_rapat TEXT;
-            ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS sertifikat_bg TEXT;
-            ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS sertifikat_enable_ttd BOOLEAN DEFAULT TRUE;
-            ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS sertifikat_layout_mode VARCHAR(50) DEFAULT 'full';
-            ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS sertifikat_format_nomor VARCHAR(255);
-        `).catch(() => {});
+        // Pastikan kolom-kolom pendukung tersedia di tabel yang dimiliki user DB (meeting_media & zoom_requests)
+        const alterQueries = [
+            "ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS bahan_rapat TEXT",
+            "ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS sertifikat_bg TEXT",
+            "ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS sertifikat_enable_ttd BOOLEAN DEFAULT TRUE",
+            "ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS sertifikat_layout_mode VARCHAR(50) DEFAULT 'full'",
+            "ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS sertifikat_format_nomor VARCHAR(255)",
+            "ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS zoom_link TEXT",
+            "ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS zoom_meeting_id VARCHAR(100)",
+            "ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS zoom_passcode VARCHAR(100)",
+            "ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS sertifikat_signer VARCHAR(150)",
+            "ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS sertifikat_signer_role VARCHAR(150)",
+            "ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS sertifikat_penyelenggara VARCHAR(255)",
+            "ALTER TABLE zoom_requests ADD COLUMN IF NOT EXISTS sertifikat_format_nomor VARCHAR(255)"
+        ];
+        for (const q of alterQueries) {
+            await pool.query(q).catch(() => {});
+        }
+
+        // Cek kolom apa saja yang benar-benar ada di tabel meetings (agar aman meski tabel meetings milik postgres)
+        const colsRes = await pool.query(`
+            SELECT column_name, character_maximum_length
+            FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'meetings'
+        `);
+        const meetingsCols = {};
+        for (const c of (colsRes.rows || [])) {
+            meetingsCols[c.column_name] = c.character_maximum_length;
+        }
+        const hasCol = (name) => Object.prototype.hasOwnProperty.call(meetingsCols, name);
 
         let tipeVal = m_tipe;
         if (m_tipe && m_tipe.length > 1) {
@@ -108,82 +111,89 @@ export const updateMeeting = async ({
         const values = [];
         let pIndex = 1;
 
-        if (m_nama !== undefined && m_nama !== null) {
+        if (m_nama !== undefined && m_nama !== null && hasCol('meeting_nama')) {
+            const maxLen = meetingsCols['meeting_nama'];
+            const safeNama = maxLen ? String(m_nama).substring(0, maxLen) : String(m_nama);
             setClauses.push(`meeting_nama = $${pIndex++}`);
-            values.push(m_nama);
+            values.push(safeNama);
         }
-        if (deskripsi !== undefined && deskripsi !== null) {
+        if (deskripsi !== undefined && deskripsi !== null && hasCol('deskripsi')) {
+            const maxLen = meetingsCols['deskripsi'] || 255;
             setClauses.push(`deskripsi = $${pIndex++}`);
-            values.push(deskripsi ? deskripsi.substring(0, 500) : "");
+            values.push(deskripsi ? String(deskripsi).substring(0, maxLen) : "");
         }
-        if (tanggal !== undefined && tanggal !== null) {
+        if (tanggal !== undefined && tanggal !== null && hasCol('tanggal')) {
             setClauses.push(`tanggal = $${pIndex++}::date`);
             values.push(tanggal);
         }
-        if (tipeVal !== undefined && tipeVal !== null) {
+        if (tipeVal !== undefined && tipeVal !== null && hasCol('tipe_meeting')) {
             setClauses.push(`tipe_meeting = $${pIndex++}`);
             values.push(tipeVal);
         }
-        if (thumbnail !== undefined && thumbnail !== null) {
+        if (thumbnail !== undefined && thumbnail !== null && hasCol('thumbnail')) {
             setClauses.push(`thumbnail = $${pIndex++}`);
             values.push(thumbnail);
         }
         if (notulen_pdf !== undefined && notulen_pdf !== null) {
-            setClauses.push(`notulen_pdf = $${pIndex++}`);
-            values.push(notulen_pdf);
-            setClauses.push(`notulen = $${pIndex++}`);
-            values.push(notulen_pdf);
+            if (hasCol('notulen_pdf')) {
+                setClauses.push(`notulen_pdf = $${pIndex++}`);
+                values.push(notulen_pdf);
+            }
+            if (hasCol('notulen')) {
+                setClauses.push(`notulen = $${pIndex++}`);
+                values.push(notulen_pdf);
+            }
         }
-        if (bahan_rapat !== undefined && bahan_rapat !== null) {
+        if (bahan_rapat !== undefined && bahan_rapat !== null && hasCol('bahan_rapat')) {
             setClauses.push(`bahan_rapat = $${pIndex++}`);
             values.push(bahan_rapat);
         }
-        if (video_url !== undefined && video_url !== null) {
+        if (video_url !== undefined && video_url !== null && hasCol('video_url')) {
             setClauses.push(`video_url = $${pIndex++}`);
             values.push(video_url);
         }
-        if (absensi !== undefined && absensi !== null) {
+        if (absensi !== undefined && absensi !== null && hasCol('absensi')) {
             setClauses.push(`absensi = $${pIndex++}`);
             values.push(absensi);
         }
-        if (zoom_link !== undefined && zoom_link !== null) {
+        if (zoom_link !== undefined && zoom_link !== null && hasCol('zoom_link')) {
             setClauses.push(`zoom_link = $${pIndex++}`);
             values.push(zoom_link);
         }
-        if (zoom_meeting_id !== undefined && zoom_meeting_id !== null) {
+        if (zoom_meeting_id !== undefined && zoom_meeting_id !== null && hasCol('zoom_meeting_id')) {
             setClauses.push(`zoom_meeting_id = $${pIndex++}`);
             values.push(zoom_meeting_id);
         }
-        if (zoom_passcode !== undefined && zoom_passcode !== null) {
+        if (zoom_passcode !== undefined && zoom_passcode !== null && hasCol('zoom_passcode')) {
             setClauses.push(`zoom_passcode = $${pIndex++}`);
             values.push(zoom_passcode);
         }
-        if (sertifikat_bg !== undefined && sertifikat_bg !== null) {
+        if (sertifikat_bg !== undefined && sertifikat_bg !== null && hasCol('sertifikat_bg')) {
             setClauses.push(`sertifikat_bg = $${pIndex++}`);
             values.push(sertifikat_bg);
         }
-        if (sertifikat_signer !== undefined && sertifikat_signer !== null) {
+        if (sertifikat_signer !== undefined && sertifikat_signer !== null && hasCol('sertifikat_signer')) {
             setClauses.push(`sertifikat_signer = $${pIndex++}`);
             values.push(sertifikat_signer);
         }
-        if (sertifikat_signer_role !== undefined && sertifikat_signer_role !== null) {
+        if (sertifikat_signer_role !== undefined && sertifikat_signer_role !== null && hasCol('sertifikat_signer_role')) {
             setClauses.push(`sertifikat_signer_role = $${pIndex++}`);
             values.push(sertifikat_signer_role);
         }
-        if (sertifikat_penyelenggara !== undefined && sertifikat_penyelenggara !== null) {
+        if (sertifikat_penyelenggara !== undefined && sertifikat_penyelenggara !== null && hasCol('sertifikat_penyelenggara')) {
             setClauses.push(`sertifikat_penyelenggara = $${pIndex++}`);
             values.push(sertifikat_penyelenggara);
         }
-        if (sertifikat_enable_ttd !== undefined && sertifikat_enable_ttd !== null) {
+        if (sertifikat_enable_ttd !== undefined && sertifikat_enable_ttd !== null && hasCol('sertifikat_enable_ttd')) {
             const isTtd = sertifikat_enable_ttd !== false && String(sertifikat_enable_ttd) !== 'false' && sertifikat_enable_ttd !== 0 && String(sertifikat_enable_ttd) !== '0';
             setClauses.push(`sertifikat_enable_ttd = $${pIndex++}`);
             values.push(isTtd);
         }
-        if (sertifikat_layout_mode !== undefined && sertifikat_layout_mode !== null) {
+        if (sertifikat_layout_mode !== undefined && sertifikat_layout_mode !== null && hasCol('sertifikat_layout_mode')) {
             setClauses.push(`sertifikat_layout_mode = $${pIndex++}`);
             values.push(sertifikat_layout_mode);
         }
-        if (sertifikat_format_nomor !== undefined && sertifikat_format_nomor !== null) {
+        if (sertifikat_format_nomor !== undefined && sertifikat_format_nomor !== null && hasCol('sertifikat_format_nomor')) {
             setClauses.push(`sertifikat_format_nomor = $${pIndex++}`);
             values.push(sertifikat_format_nomor);
         }
@@ -210,20 +220,48 @@ export const updateMeeting = async ({
 
         try {
             await pool.query(`
-                INSERT INTO meeting_media (meeting_id, thumbnail, notulen_pdf, bahan_rapat, video_url, absensi, sertifikat_bg, sertifikat_enable_ttd, sertifikat_layout_mode, sertifikat_format_nomor, updated_at)
-                VALUES ($1::int, $2, $3, $4, $5, $6, $7, $8, $9, $10, CURRENT_TIMESTAMP)
+                INSERT INTO meeting_media (
+                    meeting_id, thumbnail, notulen_pdf, bahan_rapat, video_url, absensi,
+                    zoom_link, zoom_meeting_id, zoom_passcode,
+                    sertifikat_bg, sertifikat_signer, sertifikat_signer_role, sertifikat_penyelenggara,
+                    sertifikat_enable_ttd, sertifikat_layout_mode, sertifikat_format_nomor, updated_at
+                )
+                VALUES ($1::int, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, CURRENT_TIMESTAMP)
                 ON CONFLICT (meeting_id) DO UPDATE SET
                     thumbnail = COALESCE(NULLIF(EXCLUDED.thumbnail, ''), meeting_media.thumbnail),
                     notulen_pdf = COALESCE(NULLIF(EXCLUDED.notulen_pdf, ''), meeting_media.notulen_pdf),
                     bahan_rapat = COALESCE(NULLIF(EXCLUDED.bahan_rapat, ''), meeting_media.bahan_rapat),
                     video_url = COALESCE(NULLIF(EXCLUDED.video_url, ''), meeting_media.video_url),
                     absensi = COALESCE(NULLIF(EXCLUDED.absensi, ''), meeting_media.absensi),
+                    zoom_link = COALESCE(EXCLUDED.zoom_link, meeting_media.zoom_link),
+                    zoom_meeting_id = COALESCE(EXCLUDED.zoom_meeting_id, meeting_media.zoom_meeting_id),
+                    zoom_passcode = COALESCE(EXCLUDED.zoom_passcode, meeting_media.zoom_passcode),
                     sertifikat_bg = COALESCE(NULLIF(EXCLUDED.sertifikat_bg, ''), meeting_media.sertifikat_bg),
+                    sertifikat_signer = COALESCE(NULLIF(EXCLUDED.sertifikat_signer, ''), meeting_media.sertifikat_signer),
+                    sertifikat_signer_role = COALESCE(NULLIF(EXCLUDED.sertifikat_signer_role, ''), meeting_media.sertifikat_signer_role),
+                    sertifikat_penyelenggara = COALESCE(NULLIF(EXCLUDED.sertifikat_penyelenggara, ''), meeting_media.sertifikat_penyelenggara),
                     sertifikat_enable_ttd = COALESCE(EXCLUDED.sertifikat_enable_ttd, meeting_media.sertifikat_enable_ttd),
                     sertifikat_layout_mode = COALESCE(NULLIF(EXCLUDED.sertifikat_layout_mode, ''), meeting_media.sertifikat_layout_mode),
                     sertifikat_format_nomor = COALESCE(NULLIF(EXCLUDED.sertifikat_format_nomor, ''), meeting_media.sertifikat_format_nomor),
                     updated_at = CURRENT_TIMESTAMP
-            `, [mId, thumbnail || null, notulen_pdf || null, bahan_rapat || null, video_url || null, absensi || null, sertifikat_bg || null, isTtdBool, sertifikat_layout_mode || null, sertifikat_format_nomor || null]);
+            `, [
+                mId,
+                thumbnail || null,
+                notulen_pdf || null,
+                bahan_rapat || null,
+                video_url || null,
+                absensi || null,
+                zoom_link !== undefined ? zoom_link : null,
+                zoom_meeting_id !== undefined ? zoom_meeting_id : null,
+                zoom_passcode !== undefined ? zoom_passcode : null,
+                sertifikat_bg || null,
+                sertifikat_signer || null,
+                sertifikat_signer_role || null,
+                sertifikat_penyelenggara || null,
+                isTtdBool,
+                sertifikat_layout_mode || null,
+                sertifikat_format_nomor || null
+            ]);
         } catch (mmErr) {
             console.warn("⚠️ Warning upsert meeting_media:", mmErr.message);
         }
@@ -255,6 +293,9 @@ export const updateMeeting = async ({
             if (sertifikat_enable_ttd !== undefined && sertifikat_enable_ttd !== null) metaStore[mIdStr].sertifikat_enable_ttd = sertifikat_enable_ttd;
             if (sertifikat_layout_mode !== undefined && sertifikat_layout_mode !== null) metaStore[mIdStr].sertifikat_layout_mode = sertifikat_layout_mode;
             if (sertifikat_format_nomor !== undefined && sertifikat_format_nomor !== null) metaStore[mIdStr].sertifikat_format_nomor = sertifikat_format_nomor;
+            if (zoom_link !== undefined && zoom_link !== null) metaStore[mIdStr].zoom_link = zoom_link;
+            if (zoom_meeting_id !== undefined && zoom_meeting_id !== null) metaStore[mIdStr].zoom_meeting_id = zoom_meeting_id;
+            if (zoom_passcode !== undefined && zoom_passcode !== null) metaStore[mIdStr].zoom_passcode = zoom_passcode;
             if (thumbnail) metaStore[mIdStr].thumbnail = thumbnail;
             if (notulen_pdf) metaStore[mIdStr].notulen_pdf = notulen_pdf;
             if (bahan_rapat) metaStore[mIdStr].bahan_rapat = bahan_rapat;
@@ -274,10 +315,10 @@ export const updateMeeting = async ({
             const fbResult = await pool.query(
                 `UPDATE meetings 
                  SET meeting_nama = COALESCE($1, meeting_nama),
-                     sertifikat_bg = COALESCE(NULLIF($2, ''), sertifikat_bg)
+                     deskripsi = COALESCE($2, deskripsi)
                  WHERE meeting_id = $3::int
                  RETURNING *`,
-                [m_nama || null, sertifikat_bg || null, mId]
+                [m_nama || null, deskripsi ? String(deskripsi).substring(0, 255) : null, mId]
             );
             // Simpan juga ke metadata saat fallback
             try {
@@ -323,7 +364,13 @@ export const getAllMeeting = async () => {
                 if (!row.bahan_rapat && mm.bahan_rapat) row.bahan_rapat = mm.bahan_rapat;
                 if (!row.video_url && mm.video_url) row.video_url = mm.video_url;
                 if (!row.absensi && mm.absensi) row.absensi = mm.absensi;
+                if (!row.zoom_link && mm.zoom_link) row.zoom_link = mm.zoom_link;
+                if (!row.zoom_meeting_id && mm.zoom_meeting_id) row.zoom_meeting_id = mm.zoom_meeting_id;
+                if (!row.zoom_passcode && mm.zoom_passcode) row.zoom_passcode = mm.zoom_passcode;
                 if (!row.sertifikat_bg && mm.sertifikat_bg) row.sertifikat_bg = mm.sertifikat_bg;
+                if (!row.sertifikat_signer && mm.sertifikat_signer) row.sertifikat_signer = mm.sertifikat_signer;
+                if (!row.sertifikat_signer_role && mm.sertifikat_signer_role) row.sertifikat_signer_role = mm.sertifikat_signer_role;
+                if (!row.sertifikat_penyelenggara && mm.sertifikat_penyelenggara) row.sertifikat_penyelenggara = mm.sertifikat_penyelenggara;
                 if (row.sertifikat_enable_ttd === undefined && mm.sertifikat_enable_ttd !== undefined) row.sertifikat_enable_ttd = mm.sertifikat_enable_ttd;
                 if (!row.sertifikat_layout_mode && mm.sertifikat_layout_mode) row.sertifikat_layout_mode = mm.sertifikat_layout_mode;
                 if (!row.sertifikat_format_nomor && mm.sertifikat_format_nomor) row.sertifikat_format_nomor = mm.sertifikat_format_nomor;
@@ -377,6 +424,9 @@ export const getAllMeeting = async () => {
                 if (!row.bahan_rapat && meta.bahan_rapat) row.bahan_rapat = meta.bahan_rapat;
                 if (!row.video_url && meta.video_url) row.video_url = meta.video_url;
                 if (!row.absensi && meta.absensi) row.absensi = meta.absensi;
+                if (!row.zoom_link && meta.zoom_link) row.zoom_link = meta.zoom_link;
+                if (!row.zoom_meeting_id && meta.zoom_meeting_id) row.zoom_meeting_id = meta.zoom_meeting_id;
+                if (!row.zoom_passcode && meta.zoom_passcode) row.zoom_passcode = meta.zoom_passcode;
             }
         }
     } catch (_) {}
@@ -409,7 +459,13 @@ export const getMeetingById = async (id) => {
             if (!meeting.bahan_rapat && mm.bahan_rapat) meeting.bahan_rapat = mm.bahan_rapat;
             if (!meeting.video_url && mm.video_url) meeting.video_url = mm.video_url;
             if (!meeting.absensi && mm.absensi) meeting.absensi = mm.absensi;
+            if (!meeting.zoom_link && mm.zoom_link) meeting.zoom_link = mm.zoom_link;
+            if (!meeting.zoom_meeting_id && mm.zoom_meeting_id) meeting.zoom_meeting_id = mm.zoom_meeting_id;
+            if (!meeting.zoom_passcode && mm.zoom_passcode) meeting.zoom_passcode = mm.zoom_passcode;
             if (!meeting.sertifikat_bg && mm.sertifikat_bg) meeting.sertifikat_bg = mm.sertifikat_bg;
+            if (!meeting.sertifikat_signer && mm.sertifikat_signer) meeting.sertifikat_signer = mm.sertifikat_signer;
+            if (!meeting.sertifikat_signer_role && mm.sertifikat_signer_role) meeting.sertifikat_signer_role = mm.sertifikat_signer_role;
+            if (!meeting.sertifikat_penyelenggara && mm.sertifikat_penyelenggara) meeting.sertifikat_penyelenggara = mm.sertifikat_penyelenggara;
             if (meeting.sertifikat_enable_ttd === undefined && mm.sertifikat_enable_ttd !== undefined) meeting.sertifikat_enable_ttd = mm.sertifikat_enable_ttd;
             if (!meeting.sertifikat_layout_mode && mm.sertifikat_layout_mode) meeting.sertifikat_layout_mode = mm.sertifikat_layout_mode;
             if (!meeting.sertifikat_format_nomor && mm.sertifikat_format_nomor) meeting.sertifikat_format_nomor = mm.sertifikat_format_nomor;
@@ -456,6 +512,9 @@ export const getMeetingById = async (id) => {
             if (!meeting.bahan_rapat && meta.bahan_rapat) meeting.bahan_rapat = meta.bahan_rapat;
             if (!meeting.video_url && meta.video_url) meeting.video_url = meta.video_url;
             if (!meeting.absensi && meta.absensi) meeting.absensi = meta.absensi;
+            if (!meeting.zoom_link && meta.zoom_link) meeting.zoom_link = meta.zoom_link;
+            if (!meeting.zoom_meeting_id && meta.zoom_meeting_id) meeting.zoom_meeting_id = meta.zoom_meeting_id;
+            if (!meeting.zoom_passcode && meta.zoom_passcode) meeting.zoom_passcode = meta.zoom_passcode;
         }
     } catch (_) {}
 
