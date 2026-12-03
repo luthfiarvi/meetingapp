@@ -29,13 +29,14 @@ export async function syncApprovedZoomToMeetings() {
                 absensi TEXT,
                 sertifikat_bg TEXT,
                 sertifikat_enable_ttd BOOLEAN DEFAULT TRUE,
-                sertifikat_layout_mode VARCHAR(50) DEFAULT 'full',
+                sertifikat_layout_mode VARCHAR(50),
                 sertifikat_format_nomor VARCHAR(255),
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
             ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS sertifikat_bg TEXT;
             ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS sertifikat_enable_ttd BOOLEAN DEFAULT TRUE;
-            ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS sertifikat_layout_mode VARCHAR(50) DEFAULT 'full';
+            ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS sertifikat_layout_mode VARCHAR(50);
+            ALTER TABLE meeting_media ALTER COLUMN sertifikat_layout_mode DROP DEFAULT;
             ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS sertifikat_format_nomor VARCHAR(255);
             ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS zoom_request_id INT;
             ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS zoom_link TEXT;
@@ -213,14 +214,15 @@ export async function syncApprovedZoomToMeetings() {
                 ).catch(() => {});
 
                 await pool.query(`
-                    INSERT INTO meeting_media (meeting_id, zoom_request_id, zoom_link, zoom_meeting_id, zoom_passcode, updated_at)
-                    VALUES ($1::int, $2::int, NULLIF($3, ''), NULLIF($4, ''), NULLIF($5, ''), CURRENT_TIMESTAMP)
+                    INSERT INTO meeting_media (meeting_id, zoom_request_id, zoom_link, zoom_meeting_id, zoom_passcode, sertifikat_layout_mode, updated_at)
+                    VALUES ($1::int, $2::int, NULLIF($3, ''), NULLIF($4, ''), NULLIF($5, ''), NULLIF($6, ''), CURRENT_TIMESTAMP)
                     ON CONFLICT (meeting_id) DO UPDATE SET
                         zoom_request_id = COALESCE(meeting_media.zoom_request_id, EXCLUDED.zoom_request_id),
                         zoom_link = COALESCE(NULLIF(meeting_media.zoom_link, ''), EXCLUDED.zoom_link),
                         zoom_meeting_id = COALESCE(NULLIF(meeting_media.zoom_meeting_id, ''), EXCLUDED.zoom_meeting_id),
-                        zoom_passcode = COALESCE(NULLIF(meeting_media.zoom_passcode, ''), EXCLUDED.zoom_passcode)
-                `, [existingMeetingId, reqId, zoomLink, zoomMeetingId, zoomPasscode]).catch(() => {});
+                        zoom_passcode = COALESCE(NULLIF(meeting_media.zoom_passcode, ''), EXCLUDED.zoom_passcode),
+                        sertifikat_layout_mode = COALESCE(NULLIF(meeting_media.sertifikat_layout_mode, ''), EXCLUDED.sertifikat_layout_mode)
+                `, [existingMeetingId, reqId, zoomLink, zoomMeetingId, zoomPasscode, req.sertifikat_layout_mode || '']).catch(() => {});
 
                 if (meetingsHasZoomReqId && meetingsHasZoomLink) {
                     await pool.query(
