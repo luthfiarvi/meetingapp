@@ -324,24 +324,27 @@ export const updateMeetingController = async (req, res) => {
             sertifikat_format_nomor: sertifikat_format_nomor !== undefined ? sertifikat_format_nomor.trim() : undefined
         });
 
-        // Jika ada zoom link dan terhubung dengan zoom_requests, sinkronkan juga ke tabel zoom_requests
-        if (cleanZoomLink && updated?.zoom_request_id) {
+        // Jika ada zoom link / nama / tanggal dan terhubung dengan zoom_requests, sinkronkan juga ke tabel zoom_requests
+        if (cleanZoomLink || m_nama) {
             await pool.query(
                 `UPDATE zoom_requests 
-                 SET zoom_link = $1, 
+                 SET zoom_link = COALESCE(NULLIF($1, ''), zoom_link), 
                      meeting_id = COALESCE(NULLIF($2, ''), meeting_id), 
-                     passcode = COALESCE(NULLIF($3, ''), passcode)
-                 WHERE id = $4`,
-                [cleanZoomLink, cleanZoomId, cleanZoomPass, updated.zoom_request_id]
-            ).catch(() => {});
-        } else if (cleanZoomLink && m_nama) {
-            await pool.query(
-                `UPDATE zoom_requests 
-                 SET zoom_link = $1, 
-                     meeting_id = COALESCE(NULLIF($2, ''), meeting_id), 
-                     passcode = COALESCE(NULLIF($3, ''), passcode)
-                 WHERE LOWER(TRIM(judul_rapat)) = LOWER(TRIM($4))`,
-                [cleanZoomLink, cleanZoomId, cleanZoomPass, m_nama]
+                     passcode = COALESCE(NULLIF($3, ''), passcode),
+                     judul_rapat = COALESCE(NULLIF($4, ''), judul_rapat),
+                     tanggal_rapat = COALESCE($5::date, tanggal_rapat)
+                 WHERE synced_meeting_id = $6::int
+                    OR ($7::int IS NOT NULL AND id = $7::int)
+                    OR ($4::text IS NOT NULL AND LOWER(TRIM(judul_rapat)) = LOWER(TRIM($4)))`,
+                [
+                    cleanZoomLink || '',
+                    cleanZoomId || '',
+                    cleanZoomPass || '',
+                    m_nama ? m_nama.trim() : null,
+                    safeTanggal || null,
+                    parseInt(meeting_id, 10) || 0,
+                    updated?.zoom_request_id || null
+                ]
             ).catch(() => {});
         }
 
