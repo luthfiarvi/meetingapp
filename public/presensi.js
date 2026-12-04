@@ -322,8 +322,22 @@ document.addEventListener("DOMContentLoaded", () => {
     if (serverState) {
         const successMsg = serverState.getAttribute("data-success");
         const errorMsg = serverState.getAttribute("data-error");
+        const isClosed = serverState.getAttribute("data-closed") === "true";
 
-        if (successMsg) {
+        if (isClosed) {
+            showModal({
+                type: "warning",
+                title: "Presensi Sudah Ditutup",
+                message: errorMsg || "Maaf, pengisian presensi untuk rapat ini telah ditutup oleh penyelenggara."
+            });
+            const submitBtn = document.getElementById("submitPresensiBtn");
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = "🔒 Presensi Ditutup";
+                submitBtn.style.opacity = "0.6";
+                submitBtn.style.cursor = "not-allowed";
+            }
+        } else if (successMsg) {
             showModal({
                 type: "success",
                 title: "Presensi Berhasil!",
@@ -452,8 +466,8 @@ if (form) {
 
             } else {
                 showModal({
-                    type: "error",
-                    title: "Gagal Menyimpan",
+                    type: result.closed ? "warning" : "error",
+                    title: result.closed ? "Presensi Sudah Ditutup" : "Gagal Menyimpan",
                     message: result.message || "Terjadi kesalahan saat menyimpan presensi. Silakan coba lagi."
                 });
             }

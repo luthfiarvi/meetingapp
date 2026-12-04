@@ -9,7 +9,8 @@ import {
     listSertifikatApi,
     previewSertifikat,
     downloadAllSertifikatZip,
-    downloadAllSertifikatPdf
+    downloadAllSertifikatPdf,
+    togglePresensiStatus
 } from "../controllers/presensiController.js";
 
 const routerPresensi = express.Router();
@@ -23,6 +24,7 @@ routerPresensi.post("/presensi", inputPresensi);
 routerPresensi.get("/daftar-presensi/:meeting_id", ensureAuthenticated, daftarPresensi);
 routerPresensi.get("/daftar-presensi/:meeting_id/pdf", ensureAuthenticated, daftarPresensiPdf);
 routerPresensi.get("/api/presensi/:meeting_id", ensureAuthenticated, showPresensi);
+routerPresensi.post("/api/presensi/:meeting_id/toggle-status", ensureAuthenticated, togglePresensiStatus);
 routerPresensi.get("/api/sertifikat/:meeting_id", ensureAuthenticated, listSertifikatApi);
 routerPresensi.get("/api/sertifikat/:meeting_id/download-zip", ensureAuthenticated, downloadAllSertifikatZip);
 routerPresensi.get("/api/sertifikat/:meeting_id/download-pdf", ensureAuthenticated, downloadAllSertifikatPdf);

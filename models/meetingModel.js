@@ -374,6 +374,7 @@ export const getAllMeeting = async () => {
                 if (row.sertifikat_enable_ttd === undefined && mm.sertifikat_enable_ttd !== undefined) row.sertifikat_enable_ttd = mm.sertifikat_enable_ttd;
                 if (!row.sertifikat_layout_mode && mm.sertifikat_layout_mode) row.sertifikat_layout_mode = mm.sertifikat_layout_mode;
                 if (!row.sertifikat_format_nomor && mm.sertifikat_format_nomor) row.sertifikat_format_nomor = mm.sertifikat_format_nomor;
+                if (row.presensi_closed === undefined && mm.presensi_closed !== undefined) row.presensi_closed = mm.presensi_closed;
             }
         }
     } catch (_) {}
@@ -427,6 +428,7 @@ export const getAllMeeting = async () => {
                 if (!row.zoom_link && meta.zoom_link) row.zoom_link = meta.zoom_link;
                 if (!row.zoom_meeting_id && meta.zoom_meeting_id) row.zoom_meeting_id = meta.zoom_meeting_id;
                 if (!row.zoom_passcode && meta.zoom_passcode) row.zoom_passcode = meta.zoom_passcode;
+                if (row.presensi_closed === undefined && meta.presensi_closed !== undefined) row.presensi_closed = meta.presensi_closed;
             }
         }
     } catch (_) {}
@@ -469,6 +471,7 @@ export const getMeetingById = async (id) => {
             if (meeting.sertifikat_enable_ttd === undefined && mm.sertifikat_enable_ttd !== undefined) meeting.sertifikat_enable_ttd = mm.sertifikat_enable_ttd;
             if (!meeting.sertifikat_layout_mode && mm.sertifikat_layout_mode) meeting.sertifikat_layout_mode = mm.sertifikat_layout_mode;
             if (!meeting.sertifikat_format_nomor && mm.sertifikat_format_nomor) meeting.sertifikat_format_nomor = mm.sertifikat_format_nomor;
+            if (meeting.presensi_closed === undefined && mm.presensi_closed !== undefined) meeting.presensi_closed = mm.presensi_closed;
         }
     } catch (_) {}
 
@@ -515,6 +518,7 @@ export const getMeetingById = async (id) => {
             if (!meeting.zoom_link && meta.zoom_link) meeting.zoom_link = meta.zoom_link;
             if (!meeting.zoom_meeting_id && meta.zoom_meeting_id) meeting.zoom_meeting_id = meta.zoom_meeting_id;
             if (!meeting.zoom_passcode && meta.zoom_passcode) meeting.zoom_passcode = meta.zoom_passcode;
+            if (meeting.presensi_closed === undefined && meta.presensi_closed !== undefined) meeting.presensi_closed = meta.presensi_closed;
         }
     } catch (_) {}
 
@@ -693,11 +697,41 @@ export const getAvailableMeetingsForPegawai = async (userId) => {
     }
 };
 
+export const setPresensiClosed = async (meetingId, closed) => {
+    const mId = parseInt(meetingId, 10) || meetingId;
+    const isClosed = Boolean(closed);
+
+    await pool.query("ALTER TABLE meeting_media ADD COLUMN IF NOT EXISTS presensi_closed BOOLEAN DEFAULT FALSE").catch(() => {});
+
+    try {
+        await pool.query(`
+            INSERT INTO meeting_media (meeting_id, presensi_closed, updated_at)
+            VALUES ($1::int, $2, CURRENT_TIMESTAMP)
+            ON CONFLICT (meeting_id) DO UPDATE SET
+                presensi_closed = EXCLUDED.presensi_closed,
+                updated_at = CURRENT_TIMESTAMP
+        `, [mId, isClosed]);
+    } catch (e) {
+        console.warn("⚠️ Warning setPresensiClosed DB:", e.message);
+    }
+
+    try {
+        const metaStore = getMetadataStore();
+        const mIdStr = String(mId);
+        if (!metaStore[mIdStr]) metaStore[mIdStr] = {};
+        metaStore[mIdStr].presensi_closed = isClosed;
+        saveMetadataStore(metaStore);
+    } catch (_) {}
+
+    return isClosed;
+};
+
 export default {
     createMeeting,
     updateMeeting,
     getAllMeeting,
     getMeetingById,
+    setPresensiClosed,
     initPegawaiMeetingsTable,
     getPegawaiMeetings,
     addPegawaiMeeting,

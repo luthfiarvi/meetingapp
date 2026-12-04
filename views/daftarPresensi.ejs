@@ -363,6 +363,11 @@
                 </a>
 
                 <div class="presensi-nav-secondary">
+                    <!-- TOMBOL TUTUP / BUKA PRESENSI -->
+                    <button type="button" id="btnTogglePresensi" onclick="togglePresensiStatus()" class="btn-nav-print" style="<%= (meeting && meeting.presensi_closed) ? 'background: #10B981; color: #fff; border-color: #059669;' : 'background: #EF4444; color: #fff; border-color: #DC2626;' %>">
+                        <%= (meeting && meeting.presensi_closed) ? '🔓 Buka Presensi' : '🔒 Tutup Presensi' %>
+                    </button>
+
                     <!-- TOMBOL UNDUH PRESENSI PDF -->
                     <button type="button" id="btnDownloadPresensiPdf" onclick="downloadPresensiPdf()" class="btn-nav-pdf">
                         📥 Unduh Presensi (PDF)
@@ -609,6 +614,43 @@ function downloadPresensiPdf() {
         // Fallback buka tab cetak langsung
         window.open('/daftar-presensi/<%= meeting_id %>/pdf', '_blank');
     });
+}
+
+async function togglePresensiStatus() {
+    const btn = document.getElementById('btnTogglePresensi');
+    if (!btn) return;
+    const origText = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '⏳ Memproses...';
+
+    try {
+        const res = await fetch('/api/presensi/<%= meeting_id %>/toggle-status', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            if (data.presensi_closed) {
+                btn.innerHTML = '🔓 Buka Presensi';
+                btn.style.background = '#10B981';
+                btn.style.borderColor = '#059669';
+            } else {
+                btn.innerHTML = '🔒 Tutup Presensi';
+                btn.style.background = '#EF4444';
+                btn.style.borderColor = '#DC2626';
+            }
+            alert(data.message);
+        } else {
+            btn.innerHTML = origText;
+            alert(data.message || 'Gagal mengubah status presensi');
+        }
+    } catch (err) {
+        console.error(err);
+        btn.innerHTML = origText;
+        alert('Terjadi kesalahan koneksi saat mengubah status presensi.');
+    } finally {
+        btn.disabled = false;
+    }
 }
 </script>
 

@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import QRCode from "qrcode";
-import { getMeetingById } from "../models/meetingModel.js";
+import { getMeetingById, setPresensiClosed } from "../models/meetingModel.js";
 import {
     createPresensi,
     getPresensiByMeeting,
@@ -305,6 +305,7 @@ export const formPresensi = async (req, res) => {
     res.render("presensi", {
         meeting_id,
         meeting,
+        isPresensiClosed: Boolean(meeting?.presensi_closed),
         error: null,
         success: status === "success" ? "Presensi berhasil disimpan!" : null
     });
@@ -337,7 +338,28 @@ export const inputPresensi = async (req, res) => {
             }
             return res.status(400).render("presensi", {
                 meeting_id,
+                isPresensiClosed: false,
                 error: "Nama dan tanda tangan wajib diisi."
+            });
+        }
+
+        // Cek apakah presensi rapat sudah ditutup oleh penyelenggara
+        const currentMeeting = await getMeetingById(meeting_id).catch(() => null);
+        if (currentMeeting?.presensi_closed === true) {
+            const closedMsg = "Maaf, pengisian presensi untuk rapat ini telah ditutup oleh penyelenggara.";
+            if (isAjax) {
+                return res.status(403).json({
+                    success: false,
+                    closed: true,
+                    message: closedMsg
+                });
+            }
+            return res.status(403).render("presensi", {
+                meeting_id,
+                meeting: currentMeeting,
+                isPresensiClosed: true,
+                error: closedMsg,
+                success: null
             });
         }
 
@@ -452,6 +474,33 @@ export const daftarPresensi = async (req, res) => {
     } catch (err) {
         console.error("Error daftar presensi:", err);
         res.status(500).send("Gagal mengambil data presensi");
+    }
+};
+
+export const togglePresensiStatus = async (req, res) => {
+    try {
+        const { meeting_id } = req.params;
+        const meeting = await getMeetingById(meeting_id);
+        if (!meeting) {
+            return res.status(404).json({ success: false, message: "Rapat tidak ditemukan." });
+        }
+
+        const nextClosed = req.body?.closed !== undefined
+            ? Boolean(req.body.closed)
+            : !(meeting.presensi_closed === true);
+
+        await setPresensiClosed(meeting_id, nextClosed);
+
+        return res.json({
+            success: true,
+            presensi_closed: nextClosed,
+            message: nextClosed
+                ? "Presensi rapat berhasil ditutup. Peserta tidak dapat mengisi presensi lagi."
+                : "Presensi rapat berhasil dibuka kembali."
+        });
+    } catch (err) {
+        console.error("Error togglePresensiStatus:", err);
+        return res.status(500).json({ success: false, message: "Gagal mengubah status presensi: " + err.message });
     }
 };
 
