@@ -10,10 +10,11 @@
         .presensi-nav-toolbar {
             display: flex;
             justify-content: space-between;
-            align-items: center;
+            align-items: flex-start;
             margin-bottom: 22px;
             gap: 12px;
             width: 100%;
+            flex-wrap: wrap;
         }
 
         .btn-nav-back {
@@ -42,12 +43,17 @@
             gap: 8px;
             align-items: center;
             flex-wrap: wrap;
+            justify-content: flex-end;
+            flex: 1;
+            min-width: 0;
         }
 
         .presensi-nav-secondary {
             display: flex;
             gap: 8px;
             align-items: center;
+            flex-wrap: wrap;
+            justify-content: flex-end;
         }
 
         .btn-nav-primary {
@@ -634,23 +640,100 @@ async function togglePresensiStatus() {
                 btn.innerHTML = '🔓 Buka Presensi';
                 btn.style.background = '#10B981';
                 btn.style.borderColor = '#059669';
+                showStatusModal({
+                    type: 'warning',
+                    title: 'Presensi Ditutup',
+                    message: data.message
+                });
             } else {
                 btn.innerHTML = '🔒 Tutup Presensi';
                 btn.style.background = '#EF4444';
                 btn.style.borderColor = '#DC2626';
+                showStatusModal({
+                    type: 'success',
+                    title: 'Presensi Dibuka',
+                    message: data.message
+                });
             }
-            alert(data.message);
         } else {
             btn.innerHTML = origText;
-            alert(data.message || 'Gagal mengubah status presensi');
+            showStatusModal({
+                type: 'error',
+                title: 'Gagal Mengubah Status',
+                message: data.message || 'Gagal mengubah status presensi'
+            });
         }
     } catch (err) {
         console.error(err);
         btn.innerHTML = origText;
-        alert('Terjadi kesalahan koneksi saat mengubah status presensi.');
+        showStatusModal({
+            type: 'error',
+            title: 'Koneksi Terganggu',
+            message: 'Terjadi kesalahan koneksi saat mengubah status presensi.'
+        });
     } finally {
         btn.disabled = false;
     }
+}
+
+function showStatusModal({ type = 'success', title, message }) {
+    let overlay = document.getElementById('presensiStatusModal');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'presensiStatusModal';
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.6);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;opacity:0;transition:opacity 0.2s ease;';
+        overlay.innerHTML = `
+            <div id="presensiStatusCard" style="background:#fff;width:100%;max-width:400px;border-radius:20px;padding:28px 24px 22px;text-align:center;box-shadow:0 24px 50px -12px rgba(15,23,42,0.35);transform:scale(0.92);transition:transform 0.22s ease;font-family:inherit;">
+                <div id="psmIcon" style="width:60px;height:60px;border-radius:18px;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;font-size:28px;"></div>
+                <h3 id="psmTitle" style="margin:0 0 8px;font-size:18px;font-weight:700;color:#0f172a;"></h3>
+                <p id="psmMsg" style="margin:0 0 22px;font-size:13.5px;line-height:1.55;color:#475569;"></p>
+                <button type="button" id="psmOkBtn" style="width:100%;padding:11px 18px;border:none;border-radius:12px;font-size:14px;font-weight:700;color:#fff;cursor:pointer;transition:opacity 0.15s;">Oke, Mengerti</button>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) closeStatusModal();
+        });
+        document.getElementById('psmOkBtn').addEventListener('click', closeStatusModal);
+    }
+
+    const iconEl = document.getElementById('psmIcon');
+    const titleEl = document.getElementById('psmTitle');
+    const msgEl = document.getElementById('psmMsg');
+    const okBtn = document.getElementById('psmOkBtn');
+
+    if (type === 'warning') {
+        iconEl.textContent = '🔒';
+        iconEl.style.background = 'linear-gradient(135deg, #FEF3C7, #FDE68A)';
+        iconEl.style.border = '1.5px solid #FCD34D';
+        okBtn.style.background = 'linear-gradient(135deg, #D97706, #B45309)';
+    } else if (type === 'error') {
+        iconEl.textContent = '❌';
+        iconEl.style.background = 'linear-gradient(135deg, #FFE4E6, #FECDD3)';
+        iconEl.style.border = '1.5px solid #FDA4AF';
+        okBtn.style.background = 'linear-gradient(135deg, #E11D48, #BE123C)';
+    } else {
+        iconEl.textContent = '🔓';
+        iconEl.style.background = 'linear-gradient(135deg, #D1FAE5, #A7F3D0)';
+        iconEl.style.border = '1.5px solid #6EE7B7';
+        okBtn.style.background = 'linear-gradient(135deg, #10B981, #059669)';
+    }
+
+    titleEl.textContent = title;
+    msgEl.textContent = message;
+    overlay.style.display = 'flex';
+    requestAnimationFrame(() => {
+        overlay.style.opacity = '1';
+        document.getElementById('presensiStatusCard').style.transform = 'scale(1)';
+    });
+}
+
+function closeStatusModal() {
+    const overlay = document.getElementById('presensiStatusModal');
+    if (!overlay) return;
+    overlay.style.opacity = '0';
+    document.getElementById('presensiStatusCard').style.transform = 'scale(0.92)';
+    setTimeout(() => { overlay.style.display = 'none'; }, 180);
 }
 </script>
 
